@@ -29,7 +29,7 @@ public class PredictiveDeltaTests
         parser.Load(Path.Combine(AppContext.BaseDirectory, "runs", "MariembourgFreeTests.csv"));
         var fixes = parser.GetSessionData().First().TelemetryData.Cast<GeoTelemetryData>().ToList();
 
-        var circuit = await new StaticCircuitService().Detect(fixes[0]);
+        var circuit = await TestCircuits.Service().Detect(fixes[0]);
         var timer = new LapTimerService(NullLogger<LapTimerService>.Instance, new LapTimerConfig { AutoStartDetection = true });
         timer.SetCircuit(circuit);
 
@@ -212,7 +212,7 @@ public class PredictiveDeltaTests
         });
         parser.Load(Path.Combine(AppContext.BaseDirectory, "runs", "MariembourgFreeTests.csv"));
         var fixes = parser.GetSessionData().First().TelemetryData.Cast<GeoTelemetryData>().ToList();
-        var circuit = await new StaticCircuitService().Detect(fixes[0]);
+        var circuit = await TestCircuits.Service().Detect(fixes[0]);
         var timer = new LapTimerService(NullLogger<LapTimerService>.Instance, new LapTimerConfig { AutoStartDetection = true });
         timer.SetCircuit(circuit);
         return (fixes, timer);

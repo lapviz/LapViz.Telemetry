@@ -31,7 +31,8 @@ marked "declined" with the reason, not deleted.
 - [ ] **P3 · L** A line crossing detected from the kinematics (speed, acceleration) instead of the linear
   interpolation between two positions; to bring together with a GNSS and IMU fusion.
 
-The data of `circuits.json` is not corrected here: it is synchronised from lapviz.com (see
+The circuit data is not in this repository: it is published in
+[LapViz.Circuits](https://github.com/lapviz/LapViz.Circuits) from lapviz.com, where it is corrected (see
 [CONTRIBUTING.md](../CONTRIBUTING.md#circuits)).
 
 ## Model and API

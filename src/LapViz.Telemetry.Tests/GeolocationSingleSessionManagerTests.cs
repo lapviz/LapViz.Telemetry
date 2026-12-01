@@ -138,7 +138,7 @@ public class GeolocationSingleSessionManagerTests
         parser.Load(Path.Combine(AppContext.BaseDirectory, "runs", "MariembourgFreeTests.csv"));
         var fixes = parser.GetSessionData().First().TelemetryData.Cast<GeoTelemetryData>().ToList();
 
-        var circuitService = new StaticCircuitService();
+        var circuitService = TestCircuits.Service();
         var circuit = await circuitService.Detect(fixes[0]);
 
         var timer = new LapTimerService(new NullLogger<LapTimerService>(), new LapTimerConfig());

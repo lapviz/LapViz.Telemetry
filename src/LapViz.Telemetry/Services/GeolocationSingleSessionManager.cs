@@ -121,8 +121,8 @@ public class GeolocationSingleSessionManager
         if (geoTelemetryData == null) return;
 
         // Circuit detection is async; run it on the thread pool so blocking here can never
-        // deadlock a caller that owns a synchronization context (UI thread). The built-in circuits
-        // are detected synchronously: no thread pool, which also keeps this method usable where
+        // deadlock a caller that owns a synchronization context (UI thread). A StaticCircuitService
+        // (circuits in memory) detects synchronously: no thread pool, which also keeps this method usable where
         // nothing may block on a task (browser, WebAssembly).
         CircuitConfiguration? detected = null;
         var checkCircuit = ShouldCheckCircuit(geoTelemetryData);

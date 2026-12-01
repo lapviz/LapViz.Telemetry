@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main, develop]
-  workflow_dispatch: # Started by the circuits sync on its branch
+  workflow_dispatch: # Manual runs, e.g. on a branch
 
 permissions:
   contents: read
