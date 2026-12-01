@@ -6,7 +6,7 @@ application supplies, and it never touches the network. The open LapViz circuit 
 
 ## Why
 
-- **Data and code have their own life.** Circuits change every week (new circuits, corrected lines); the library does
+- **Data and code have their own life.** Circuits change often, up to every day (new circuits, corrected lines); the library does
   not. An application should not need a new library version to get a new circuit, nor take circuit changes when it
   updates the library.
 - **Licences.** The library stays under the MIT licence. The circuit data is published under
@@ -68,7 +68,8 @@ Detection still takes the first circuit whose zone (box) contains the position: 
   (<https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/data/manifest.json>). An application can read it
   from time to time, download `data/circuits.json` when it changed, keep the copy locally, and fall back to the copy it
   shipped with when it is offline. The download and the cache belong to the application: the library does no network
-  access.
+  access. LapViz.Circuits documents a complete strategy (checksum, atomic replacement, offline fallback) in
+  [docs/INTEGRATION.md](https://github.com/lapviz/LapViz.Circuits/blob/main/docs/INTEGRATION.md).
 - **Supply circuits from your own source.** `StaticCircuitService` takes any list of `CircuitConfiguration`
   (`new StaticCircuitService(IEnumerable<CircuitConfiguration>)`), and `ICircuitService` can be implemented over a
   database or an API.
