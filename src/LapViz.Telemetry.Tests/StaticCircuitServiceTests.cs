@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Reflection;
 using LapViz.Telemetry.Abstractions;
 using LapViz.Telemetry.Domain;
 using LapViz.Telemetry.Services;
@@ -34,28 +36,42 @@ public class StaticCircuitServiceTests
     public sealed class Ctor
     {
         [Fact]
-        public void Default_BuildsBuiltInDataset_And_Index()
+        public void Parameterless_Is_Obsolete_And_Throws_NotSupported_With_The_Migration()
         {
-            var svc = new StaticCircuitService();
-            Assert.NotNull(svc);
-            Assert.Equal(new DateTimeOffset(2023, 6, 21, 10, 30, 25, TimeSpan.Zero), svc.Updated);
+            var ctor = typeof(StaticCircuitService).GetConstructor(Type.EmptyTypes)!;
+            AssertObsoleteError(ctor);
 
-            // Sanity: some well-known circuits must exist
-            Assert.NotNull(svc.GetByCode("mettet"));
-            Assert.NotNull(svc.GetByCode("zolder"));
+            var ex = Assert.Throws<TargetInvocationException>(() => ctor.Invoke(null));
+            AssertMigrationMessage(Assert.IsType<NotSupportedException>(ex.InnerException));
         }
 
         [Fact]
-        public void BuiltInCircuits_AreCenteredInsideTheirBox_NotOnItsCorner()
+        public void InitializeCircuits_Is_Obsolete_And_Throws_NotSupported_With_The_Migration()
         {
-            // The centers used to be the north-west corner of the box (lapviz.com data, fixed in October 2026)
-            var onCorner = new StaticCircuitService().InitializeCircuits()
-                .Where(c => c.Center != null && c.BoundingBox != null
-                    && (c.BoundingBox.Start.Latitude != c.BoundingBox.End.Latitude || c.BoundingBox.Start.Longitude != c.BoundingBox.End.Longitude)
-                    && c.Center.Latitude == c.BoundingBox.Start.Latitude && c.Center.Longitude == c.BoundingBox.Start.Longitude)
-                .Select(c => c.Code)
-                .ToList();
-            Assert.Empty(onCorner);
+            var method = typeof(StaticCircuitService).GetMethod("InitializeCircuits")!;
+            AssertObsoleteError(method);
+
+            var svc = new StaticCircuitService(new List<CircuitConfiguration>());
+            var ex = Assert.Throws<TargetInvocationException>(() => method.Invoke(svc, null));
+            AssertMigrationMessage(Assert.IsType<NotSupportedException>(ex.InnerException));
+        }
+
+        private static void AssertObsoleteError(MemberInfo member)
+        {
+            var obsolete = member.GetCustomAttribute<ObsoleteAttribute>();
+            Assert.NotNull(obsolete);
+            Assert.True(obsolete.IsError);
+            AssertMigrationText(obsolete.Message!);
+            Assert.Equal(EditorBrowsableState.Never, member.GetCustomAttribute<EditorBrowsableAttribute>()?.State);
+        }
+
+        private static void AssertMigrationMessage(NotSupportedException ex) => AssertMigrationText(ex.Message);
+
+        private static void AssertMigrationText(string message)
+        {
+            Assert.Contains("https://github.com/lapviz/LapViz.Circuits", message);
+            Assert.Contains("CircuitDataset.LoadFile", message);
+            Assert.Contains("docs/MIGRATION-2.0.md", message);
         }
 
         [Fact]
@@ -180,7 +196,7 @@ public class StaticCircuitServiceTests
         [Fact]
         public async Task GivenCoordinateInsideNandrinCircuit_ReturnsNandrinTest5()
         {
-            ICircuitService circuitService = new StaticCircuitService();
+            ICircuitService circuitService = TestCircuits.Service();
             CircuitConfiguration circuit = await circuitService.Detect(new GeoTelemetryData(50.5018664494456, 5.42528468242706));
 
             Assert.Equal("nandrintest5", circuit.Code);

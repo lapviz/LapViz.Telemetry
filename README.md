@@ -57,10 +57,13 @@ Open your `.xrk`, `.vbo`, `.rcz` files in the browser at **[lapviz.com](https://
   [example files](docs/examples) and a [reader in plain Python](tools/python/lvz.py); `LapVizFile` reads and writes it,
   and the readers of the other formats convert to it (`LapVizFile.FromDeviceSessionData`).
 
-* 🗺 **Built-in circuits**  
-  More than 200 circuits with their start/finish and sector lines, used to time GPS sessions. They come from
-  [lapviz.com](https://lapviz.com/circuits) and are updated every week. Missing a circuit, or found a wrong line?
-  [Propose it on lapviz.com](https://lapviz.com/circuitsubmit), no account needed (see [CONTRIBUTING.md](CONTRIBUTING.md#circuits)).
+* 🗺 **Circuits supplied by your application**  
+  GPS sessions are timed on the start/finish and sector lines of circuits that your application supplies: the library
+  bundles no circuit data and does no network access. The open LapViz circuit data (more than 250 circuits, CC BY 4.0)
+  is published in [LapViz.Circuits](https://github.com/lapviz/LapViz.Circuits); `CircuitDataset` reads its
+  `data/circuits.json` (see [the example below](#time-a-gps-session-on-the-open-circuit-data)). Missing a circuit, or
+  found a wrong line? [Propose it on lapviz.com](https://lapviz.com/circuitsubmit), no account needed (see
+  [CONTRIBUTING.md](CONTRIBUTING.md#circuits)). Upgrading from 1.x: see [docs/MIGRATION-2.0.md](docs/MIGRATION-2.0.md).
 
 * 🌐 **Open live timing client**  
   Built-in SignalR client for [OpenLiveTiming.com](https://openlivetiming.com), serving as both a **ready-to-use client** and **reference integration** for laptimer apps or timekeeping systems. We also plan to release our own iOS & Android Laptimer (primarily used for tests) as open source, to encourage integration with existing laptimers, whether hardware-based or app-based.
@@ -153,6 +156,35 @@ session.Timing.Add(laps);
 using (var stream = File.Create("session.lvz"))
     session.Write(stream);
 ```
+
+### Time a GPS session on the open circuit data
+
+Download [data/circuits.json](https://raw.githubusercontent.com/lapviz/LapViz.Circuits/main/data/circuits.json) from
+[LapViz.Circuits](https://github.com/lapviz/LapViz.Circuits) and ship it with your application (or supply circuits
+from your own source: `StaticCircuitService` takes any list of `CircuitConfiguration`).
+
+```csharp
+using System;
+using System.Linq;
+using LapViz.Telemetry.Domain;
+using LapViz.Telemetry.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+
+var circuits = new StaticCircuitService(CircuitDataset.LoadFile("circuits.json"));
+
+// fixes: the GeoTelemetryData of a session (a reader of the formats, a GPS sensor...)
+var circuit = await circuits.Detect(fixes.First());   // first circuit whose zone contains the position
+
+var timer = new LapTimerService(NullLogger<LapTimerService>.Instance, new LapTimerConfig { AutoStartDetection = true });
+timer.SetCircuit(circuit);
+foreach (var fix in fixes)
+    timer.AddGeolocation(fix);
+
+foreach (var lap in timer.ActiveSession.Events.Where(e => e.Type == SessionEventType.Lap))
+    Console.WriteLine($"Lap {lap.LapNumber}: {lap.Time:m\\:ss\\.fff}");
+```
+
+The circuit data is under CC BY 4.0: credit it as "Circuit data by LapViz.com — CC BY 4.0".
 
 ### Put the sessions of one run on one clock
 
