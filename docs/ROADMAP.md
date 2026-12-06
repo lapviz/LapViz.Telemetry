@@ -35,6 +35,20 @@ The circuit data is not in this repository: it is published in
 [LapViz.Circuits](https://github.com/lapviz/LapViz.Circuits) from lapviz.com, where it is corrected (see
 [CONTRIBUTING.md](../CONTRIBUTING.md#circuits)).
 
+## Positioning
+
+The alignment of a session on a reference trajectory (`LapViz.Telemetry.Positioning`) gives one shift per session.
+Next:
+
+- [ ] **P1 · M** **Drift**: the error of a phone moves by a few metres over a session; a shift per lap, or over a
+  sliding window of time.
+- [ ] **P1 · S** **The correction in the LapViz file**: written in the properties of the manifest, the samples kept as
+  recorded, so that every reader of the file can show the session aligned.
+- [ ] **P2 · M** **Timing on the corrected positions**: the lap timer and the passings of a GPS session computed on the
+  aligned trajectory (the sector times gain the most).
+- [ ] **P3 · M** **The offset of the antenna estimated** from many sessions of the same vehicle, as a hint: one session
+  alone cannot tell it from the driving line.
+
 ## Model and API
 
 Debt to treat before a major version (2.0), because each item breaks the public API.
