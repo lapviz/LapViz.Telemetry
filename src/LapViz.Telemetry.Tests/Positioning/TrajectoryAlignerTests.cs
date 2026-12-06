@@ -228,6 +228,49 @@ public class TrajectoryAlignerTests
         Assert.Equal(new AntennaOffset(0.5, -0.3), new AntennaOffset(0.5, -0.3));
     }
 
+    [Fact]
+    public void Follows_A_Gps_Error_That_Moves_During_The_Session()
+    {
+        // A phone: its error goes from 1 m to 5 m east and from 0 to -2 m north over twenty laps (about 22 minutes)
+        var reference = ReferenceTrajectory.FromLap(Drive(Curvy, laps: 1, hz: 10));
+        var truth = Drive(Curvy, laps: 20, hz: 5);
+        var duration = (truth[^1].Timestamp - truth[0].Timestamp).TotalSeconds;
+        var session = Moved(truth, t => (1 + (4 * t / duration), -2 * t / duration));
+
+        var constant = TrajectoryAligner.Align(reference, session);
+        var drifting = TrajectoryAligner.Align(reference, session, options: new AlignmentOptions { EstimateDrift = true });
+
+        Assert.True(drifting.IsAligned, drifting.ToString());
+        Assert.True(drifting.Drift.Count > 10, drifting.ToString());
+        var corrected = drifting.Correction!.Apply(session);
+        var worst = corrected.Zip(truth, Metres).Skip(1).Take(corrected.Count - 2).Max();
+        Assert.True(worst < 0.3, $"Within 30 cm of the true positions all along the session (worst {worst:0.000} m)");
+        Assert.True(drifting.Residual < constant.Residual / 3, $"Drift {drifting.Residual:0.000} m, constant {constant.Residual:0.000} m");
+    }
+
+    [Fact]
+    public void Keeps_A_Constant_Shift_When_The_Error_Does_Not_Move()
+    {
+        var reference = ReferenceTrajectory.FromLap(Drive(Curvy, laps: 1, hz: 10));
+
+        var result = TrajectoryAligner.Align(reference, Drive(Curvy, laps: 10, hz: 5, east: 2, north: 1, noise: 0.3, seed: 1), options: new AlignmentOptions { EstimateDrift = true });
+
+        Assert.True(result.IsAligned, result.ToString());
+        Assert.Empty(result.Drift);
+        Assert.Empty(result.Correction!.Drift);
+    }
+
+    [Fact]
+    public void The_Drift_Is_Interpolated_Between_Its_Points()
+    {
+        var correction = new PositionCorrection(1, 1, drift: new[] { new DriftPoint(Start.AddSeconds(100), 2, 0), new DriftPoint(Start, 0, 0) });
+
+        Assert.Equal((0.0, 0.0), correction.ShiftAt(Start.AddSeconds(-10)));
+        Assert.Equal((1.0, 0.0), correction.ShiftAt(Start.AddSeconds(50)));
+        Assert.Equal((2.0, 0.0), correction.ShiftAt(Start.AddSeconds(500)));
+        Assert.Equal((1.0, 1.0), new PositionCorrection(1, 1).ShiftAt(Start));
+    }
+
     /// <summary>A closed curve with corners turning both ways: about 1.3 km.</summary>
     private static (double X, double Y) Curvy(double t)
     {
@@ -297,6 +340,19 @@ public class TrajectoryAlignerTests
         }
 
         return fixes;
+    }
+
+    private static List<GeoTelemetryData> Moved(List<GeoTelemetryData> positions, Func<double, (double East, double North)> error)
+    {
+        var start = positions[0].Timestamp;
+        return positions.Select(p =>
+        {
+            var (east, north) = error((p.Timestamp - start).TotalSeconds);
+            return new GeoTelemetryData(
+                p.Latitude + (north / MetresPerDegree),
+                p.Longitude + (east / (MetresPerDegree * Math.Cos(Latitude * Math.PI / 180))))
+            { Timestamp = p.Timestamp };
+        }).ToList();
     }
 
     private static double Gaussian(Random random) =>

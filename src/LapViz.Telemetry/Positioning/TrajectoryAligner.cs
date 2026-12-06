@@ -23,6 +23,10 @@ namespace LapViz.Telemetry.Positioning;
 /// straight next to another one driven the other way is not taken for it. The corners fix the shift along the track:
 /// a reference without them (a straight line) cannot be aligned on and is a <see cref="AlignmentStatus.PoorMatch"/>.
 /// </para>
+/// <para>
+/// With <see cref="AlignmentOptions.EstimateDrift"/>, the shift is also found over windows of time along the session,
+/// for a GPS whose error moves (a phone): the correction then follows it (<see cref="PositionCorrection.Drift"/>).
+/// </para>
 /// </remarks>
 public static class TrajectoryAligner
 {
@@ -66,16 +70,41 @@ public static class TrajectoryAligner
 
         var moving = Moving(reference.Frame, positions, antenna, options);
         if (moving.Count < options.MinMatchedPositions)
-            return new AlignmentResult(AlignmentStatus.NotEnoughData, 0, 0, 0, 0, 0, antenna);
+            return new AlignmentResult(AlignmentStatus.NotEnoughData, 0, 0, 0, 0, 0, antenna, Array.Empty<DriftPoint>());
 
-        var shift = Coarse(reference, moving, options, minCos);
+        var (shift, conditioned) = Refine(reference, moving, Coarse(reference, moving, options, minCos), options, minCos);
+        var drift = conditioned && options.EstimateDrift ? Drift(reference, moving, shift, options, minCos) : new List<DriftPoint>();
+        var correction = new PositionCorrection(shift.X, shift.Y, antenna, drift);
 
-        var conditioned = true;
+        var final = Matches(reference, moving, fix => Shift(correction, fix), options.MatchRadius, minCos);
+        var share = (double)final.Count / moving.Count;
+        var residual = final.Count == 0 ? 0 : Math.Sqrt(final.Average(m => m.Across * m.Across));
+        AlignmentStatus status;
+        if (final.Count < options.MinMatchedPositions)
+            status = AlignmentStatus.NotEnoughData;
+        else if (!conditioned || share < options.MinMatchedShare || residual > options.MaxResidual)
+            status = AlignmentStatus.PoorMatch;
+        else if (shift.Length > options.MaxShift || drift.Any(p => Math.Sqrt((p.East * p.East) + (p.North * p.North)) > options.MaxShift))
+            status = AlignmentStatus.TooFar;
+        else
+            status = AlignmentStatus.Ok;
+
+        return new AlignmentResult(status, shift.X, shift.Y, residual, final.Count, share, antenna, drift);
+    }
+
+    /// <summary>
+    /// The shift refined from <paramref name="start"/> by point to line least squares, and whether the positions fix it
+    /// in every direction (false: too few positions near the reference, or the matched part of it is nearly straight).
+    /// </summary>
+    private static (Planar Shift, bool Conditioned) Refine(ReferenceTrajectory reference, List<Fix> fixes, Planar start, AlignmentOptions options, double minCos)
+    {
+        var shift = start;
         for (var iteration = 0; iteration < MaxIterations; iteration++)
         {
-            var matches = Matches(reference, moving, shift, options.MatchRadius, minCos);
+            var current = shift;
+            var matches = Matches(reference, fixes, _ => current, options.MatchRadius, minCos);
             if (matches.Count < options.MinMatchedPositions)
-                break;
+                return (shift, false);
 
             // Point to line least squares, sum of w (n . (p + t + dt - q))^2 minimal, with Huber weights: the positions
             // far from the reference (kerbs, another line) weigh less but still count, since the corners where the
@@ -99,10 +128,7 @@ public static class TrajectoryAligner
             var det = (axx * ayy) - (axy * axy);
             var smallest = (trace / 2) - Math.Sqrt(Math.Max(0, (trace * trace / 4) - det));
             if (smallest < MinConditioning * weights)
-            {
-                conditioned = false;
-                break;
-            }
+                return (shift, false);
 
             var step = new Planar(((ayy * bx) - (axy * by)) / det, ((axx * by) - (axy * bx)) / det);
             shift += step;
@@ -110,20 +136,47 @@ public static class TrajectoryAligner
                 break;
         }
 
-        var final = Matches(reference, moving, shift, options.MatchRadius, minCos);
-        var share = (double)final.Count / moving.Count;
-        var residual = final.Count == 0 ? 0 : Math.Sqrt(final.Average(m => m.Across * m.Across));
-        AlignmentStatus status;
-        if (final.Count < options.MinMatchedPositions)
-            status = AlignmentStatus.NotEnoughData;
-        else if (!conditioned || share < options.MinMatchedShare || residual > options.MaxResidual)
-            status = AlignmentStatus.PoorMatch;
-        else if (shift.Length > options.MaxShift)
-            status = AlignmentStatus.TooFar;
-        else
-            status = AlignmentStatus.Ok;
+        return (shift, true);
+    }
 
-        return new AlignmentResult(status, shift.X, shift.Y, residual, final.Count, share, antenna);
+    /// <summary>
+    /// The shift over windows of <see cref="AlignmentOptions.DriftWindowSeconds"/>, every
+    /// <see cref="AlignmentOptions.DriftStepSeconds"/>, each refined from the shift of the whole session. A window
+    /// that does not fix its shift (too few positions, nearly straight) or moves it further than
+    /// <see cref="AlignmentOptions.MaxShift"/> from the whole session gives no point. Empty when the session is shorter
+    /// than two windows or the points stay within <see cref="AlignmentOptions.MinDrift"/> of the whole session: a
+    /// constant shift is then simpler and as good.
+    /// </summary>
+    private static List<DriftPoint> Drift(ReferenceTrajectory reference, List<Fix> moving, Planar global, AlignmentOptions options, double minCos)
+    {
+        var points = new List<DriftPoint>();
+        var first = moving[0].Time;
+        var duration = (moving[moving.Count - 1].Time - first).TotalSeconds;
+        var half = options.DriftWindowSeconds / 2;
+        if (options.DriftWindowSeconds <= 0 || options.DriftStepSeconds <= 0 || duration < 2 * options.DriftWindowSeconds)
+            return points;
+
+        for (var centre = half; centre <= duration - half + 1e-9; centre += options.DriftStepSeconds)
+        {
+            var window = moving.Where(f => Math.Abs((f.Time - first).TotalSeconds - centre) <= half).ToList();
+            if (window.Count < options.MinMatchedPositions)
+                continue;
+
+            var (shift, conditioned) = Refine(reference, window, global, options, minCos);
+            if (conditioned && (shift - global).Length <= options.MaxShift)
+                points.Add(new DriftPoint(first.AddSeconds(centre), shift.X, shift.Y));
+        }
+
+        if (points.Count < 2 || points.All(p => (new Planar(p.East, p.North) - global).Length < options.MinDrift))
+            points.Clear();
+
+        return points;
+    }
+
+    private static Planar Shift(PositionCorrection correction, Fix fix)
+    {
+        var (east, north) = correction.ShiftAt(fix.Time);
+        return new Planar(east, north);
     }
 
     /// <summary>The positions in motion, antenna removed, with their heading, taken evenly up to <see cref="AlignmentOptions.MaxPositions"/>.</summary>
@@ -138,7 +191,7 @@ public static class TrajectoryAligner
         for (var i = 1; i < vehicle.Length - 1; i++)
         {
             if (Kinematics.Speed(vehicle, seconds, i) >= options.MinSpeed)
-                fixes.Add(new Fix(vehicle[i], headings[i]));
+                fixes.Add(new Fix(vehicle[i], headings[i], valid[i].Timestamp));
         }
 
         if (fixes.Count <= options.MaxPositions || options.MaxPositions <= 0)
@@ -201,12 +254,12 @@ public static class TrajectoryAligner
         return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
-    private static List<Matched> Matches(ReferenceTrajectory reference, List<Fix> moving, Planar shift, double radius, double minCos)
+    private static List<Matched> Matches(ReferenceTrajectory reference, List<Fix> moving, Func<Fix, Planar> shift, double radius, double minCos)
     {
         var result = new List<Matched>(moving.Count);
         foreach (var fix in moving)
         {
-            var p = fix.Point + shift;
+            var p = fix.Point + shift(fix);
             if (reference.Nearest(p, fix.Heading, radius, minCos) is { } match)
                 result.Add(new Matched(match.Normal, Planar.Dot(match.Normal, p - match.Point)));
         }
@@ -214,18 +267,21 @@ public static class TrajectoryAligner
         return result;
     }
 
-    /// <summary>A position in motion on the plane of the reference, antenna removed, and its heading.</summary>
+    /// <summary>A position in motion on the plane of the reference, antenna removed, its heading and its time.</summary>
     private readonly struct Fix
     {
-        public Fix(Planar point, Planar heading)
+        public Fix(Planar point, Planar heading, DateTimeOffset time)
         {
             Point = point;
             Heading = heading;
+            Time = time;
         }
 
         public Planar Point { get; }
 
         public Planar Heading { get; }
+
+        public DateTimeOffset Time { get; }
     }
 
     /// <summary>A matched position: the normal of the reference there and its signed distance across it.</summary>

@@ -37,13 +37,9 @@ The circuit data is not in this repository: it is published in
 
 ## Positioning
 
-The alignment of a session on a reference trajectory (`LapViz.Telemetry.Positioning`) gives one shift per session.
-Next:
+The alignment of a session on a reference trajectory (`LapViz.Telemetry.Positioning`) gives a shift per session, or
+a drift over time, and the LapViz file carries it. Next:
 
-- [ ] **P1 · M** **Drift**: the error of a phone moves by a few metres over a session; a shift per lap, or over a
-  sliding window of time.
-- [ ] **P1 · S** **The correction in the LapViz file**: written in the properties of the manifest, the samples kept as
-  recorded, so that every reader of the file can show the session aligned.
 - [ ] **P2 · M** **Timing on the corrected positions**: the lap timer and the passings of a GPS session computed on the
   aligned trajectory (the sector times gain the most).
 - [ ] **P3 · M** **The offset of the antenna estimated** from many sessions of the same vehicle, as a hint: one session

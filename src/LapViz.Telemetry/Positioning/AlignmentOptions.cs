@@ -35,4 +35,22 @@ public sealed class AlignmentOptions
 
     /// <summary>A larger root mean square distance to the reference, once shifted, is <see cref="AlignmentStatus.PoorMatch"/>, in metres.</summary>
     public double MaxResidual { get; set; } = 1.5;
+
+    /// <summary>
+    /// Whether to look for a GPS error that moves during the session (a phone: a few metres over twenty minutes) and
+    /// follow it (<see cref="AlignmentResult.Drift"/>). Off by default: the error of a lap timer stays nearly constant.
+    /// </summary>
+    public bool EstimateDrift { get; set; }
+
+    /// <summary>
+    /// The length of the windows the drift is measured over, in seconds: long enough to hold a lap, whose corners fix
+    /// the shift along the track.
+    /// </summary>
+    public double DriftWindowSeconds { get; set; } = 90;
+
+    /// <summary>Time between the centres of two windows of the drift, in seconds.</summary>
+    public double DriftStepSeconds { get; set; } = 30;
+
+    /// <summary>The drift is kept only when one of its points is at least this far from the shift of the whole session, in metres.</summary>
+    public double MinDrift { get; set; } = 0.2;
 }

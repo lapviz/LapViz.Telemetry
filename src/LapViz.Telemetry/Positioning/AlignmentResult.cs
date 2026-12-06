@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LapViz.Telemetry.Positioning;
 
@@ -24,7 +25,7 @@ public enum AlignmentStatus
 /// <summary>What <see cref="TrajectoryAligner"/> found.</summary>
 public sealed class AlignmentResult
 {
-    internal AlignmentResult(AlignmentStatus status, double east, double north, double residual, int matched, double matchedShare, AntennaOffset antenna)
+    internal AlignmentResult(AlignmentStatus status, double east, double north, double residual, int matched, double matchedShare, AntennaOffset antenna, IReadOnlyList<DriftPoint> drift)
     {
         Status = status;
         East = east;
@@ -33,6 +34,7 @@ public sealed class AlignmentResult
         MatchedPositions = matched;
         MatchedShare = matchedShare;
         Antenna = antenna;
+        Drift = drift;
     }
 
     /// <summary>Whether the trajectory was aligned.</summary>
@@ -62,10 +64,16 @@ public sealed class AlignmentResult
     /// <summary>The offset of the antenna removed before the alignment.</summary>
     public AntennaOffset Antenna { get; }
 
+    /// <summary>
+    /// The shift along the session when <see cref="AlignmentOptions.EstimateDrift"/> found that it moves; empty when it
+    /// does not, or was not looked for. <see cref="East"/> and <see cref="North"/> are then the shift of the whole session.
+    /// </summary>
+    public IReadOnlyList<DriftPoint> Drift { get; }
+
     /// <summary>The correction to apply to the positions, or null when they could not be aligned.</summary>
-    public PositionCorrection? Correction => IsAligned ? new PositionCorrection(East, North, Antenna) : null;
+    public PositionCorrection? Correction => IsAligned ? new PositionCorrection(East, North, Antenna, Drift) : null;
 
     /// <inheritdoc/>
     public override string ToString() =>
-        FormattableString.Invariant($"{Status}: {East:0.00} m east, {North:0.00} m north, residual {Residual:0.00} m, {MatchedShare:P0} matched");
+        FormattableString.Invariant($"{Status}: {East:0.00} m east, {North:0.00} m north, residual {Residual:0.00} m, {MatchedShare:P0} matched") + (Drift.Count > 0 ? $", drift over {Drift.Count} points" : string.Empty);
 }

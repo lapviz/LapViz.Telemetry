@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LapViz.Telemetry.Domain;
+using LapViz.Telemetry.Positioning;
 
 namespace LapViz.Telemetry.IO;
 
@@ -47,6 +48,9 @@ public sealed partial class LapVizFile
     public const string DefaultGroupName = "main";
 
     private const string FormatName = "lapviz";
+
+    /// <summary>The largest offset of an antenna read from a file, in metres: beyond, it is not on the vehicle.</summary>
+    private const double MaxAntennaOffset = 10;
 
     private readonly List<LapVizSampleGroup> _groups = new List<LapVizSampleGroup>();
 
@@ -339,6 +343,8 @@ public sealed partial class LapVizFile
             WriteOptional(json, "sourceFile", Session.SourceFile);
             WriteSetup(json, Session.Setup);
             WriteOptional(json, "notes", Session.Notes);
+            WriteAntenna(json, Session.Antenna);
+            WriteAlignment(json, Session.Alignment);
             if (Session.Properties != null && Session.Properties.Count > 0)
             {
                 json.WriteStartObject("properties");
@@ -542,6 +548,48 @@ public sealed partial class LapVizFile
         json.WriteEndObject();
     }
 
+    private static void WriteAntenna(Utf8JsonWriter json, AntennaOffset? antenna)
+    {
+        if (antenna == null)
+            return;
+
+        json.WriteStartObject("antenna");
+        json.WriteNumber("forward", antenna.Forward);
+        json.WriteNumber("right", antenna.Right);
+        json.WriteEndObject();
+    }
+
+    private static void WriteAlignment(Utf8JsonWriter json, LapVizAlignment? alignment)
+    {
+        if (alignment == null || !Finite(alignment.East) || !Finite(alignment.North))
+            return;
+
+        json.WriteStartObject("alignment");
+        json.WriteNumber("east", alignment.East);
+        json.WriteNumber("north", alignment.North);
+        WriteOptional(json, "source", alignment.Source);
+        WriteOptional(json, "reference", alignment.Reference);
+        var drift = (alignment.Drift ?? new List<LapVizDriftPoint>()).Where(p => p != null && Finite(p.Time) && Finite(p.East) && Finite(p.North)).OrderBy(p => p.Time).ToList();
+        if (drift.Count > 0)
+        {
+            json.WriteStartArray("drift");
+            foreach (var point in drift)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("time", Math.Round(point.Time, 3));
+                json.WriteNumber("east", point.East);
+                json.WriteNumber("north", point.North);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        json.WriteEndObject();
+    }
+
+    private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
     private static void WriteOptional(Utf8JsonWriter json, string name, double? value)
     {
         if (value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value))
@@ -601,6 +649,8 @@ public sealed partial class LapVizFile
             file.Session.SourceFile = String(session, "sourceFile");
             file.Session.Setup = Setup(session);
             file.Session.Notes = String(session, "notes");
+            file.Session.Antenna = Antenna(session);
+            file.Session.Alignment = Alignment(session);
             file.Session.Circuit = Circuit(session);
             if (session.TryGetProperty("device", out var device) && device.ValueKind == JsonValueKind.Object)
             {
@@ -843,6 +893,45 @@ public sealed partial class LapVizFile
             Feeling = feeling is >= 1 and <= VehicleSetup.MaxFeeling ? feeling : null,
         };
         return setup.IsEmpty ? null : setup;
+    }
+
+    /// <summary>The antenna of the session: a missing member is 0, an offset over <see cref="MaxAntennaOffset"/> m or not a number is ignored.</summary>
+    private static AntennaOffset? Antenna(JsonElement session)
+    {
+        if (!session.TryGetProperty("antenna", out var element) || element.ValueKind != JsonValueKind.Object)
+            return null;
+
+        var forward = Number(element, "forward");
+        var right = Number(element, "right");
+        if (forward == null && right == null)
+            return null;
+
+        static bool Valid(double? value) => value == null || (Finite(value.Value) && Math.Abs(value.Value) <= MaxAntennaOffset);
+        return Valid(forward) && Valid(right) ? new AntennaOffset(forward ?? 0, right ?? 0) : null;
+    }
+
+    /// <summary>The alignment of the session: ignored without a finite east and north; a point of the drift that is not valid is ignored.</summary>
+    private static LapVizAlignment? Alignment(JsonElement session)
+    {
+        if (!session.TryGetProperty("alignment", out var element) || element.ValueKind != JsonValueKind.Object)
+            return null;
+
+        var east = Number(element, "east");
+        var north = Number(element, "north");
+        if (east is not { } e || north is not { } n || !Finite(e) || !Finite(n))
+            return null;
+
+        var alignment = new LapVizAlignment { East = e, North = n, Source = String(element, "source"), Reference = String(element, "reference") };
+        if (element.TryGetProperty("drift", out var drift) && drift.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var point in drift.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object))
+            {
+                if (Number(point, "time") is { } time && Number(point, "east") is { } pe && Number(point, "north") is { } pn && Finite(time) && Finite(pe) && Finite(pn))
+                    alignment.Drift.Add(new LapVizDriftPoint { Time = time, East = pe, North = pn });
+            }
+        }
+
+        return alignment;
     }
 
     private static int? Integer(JsonElement parent, string name) =>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using LapViz.Telemetry.Domain;
+using LapViz.Telemetry.Positioning;
 
 namespace LapViz.Telemetry.IO;
 
@@ -152,6 +153,15 @@ public sealed class LapVizSessionInfo
     /// <summary>Free notes of the driver or the team (conditions, changes, feeling).</summary>
     public string? Notes { get; set; }
 
+    /// <summary>Where the GPS antenna was on the vehicle, from the seat of the driver; null: unknown.</summary>
+    public AntennaOffset? Antenna { get; set; }
+
+    /// <summary>
+    /// The shift that puts the recorded positions on the reference trajectory of the circuit (<see cref="LapVizAlignment"/>);
+    /// null when the positions were not aligned. The samples stay as recorded.
+    /// </summary>
+    public LapVizAlignment? Alignment { get; set; }
+
     /// <summary>Free metadata.</summary>
     public IDictionary<string, string> Properties { get; set; } = new Dictionary<string, string>();
 }
@@ -292,4 +302,40 @@ public sealed class LapVizWriteOptions
 
     /// <summary>Writes the SHA-256 of the samples in the manifest, so that a reader detects a damaged file.</summary>
     public bool Checksum { get; set; } = true;
+}
+
+/// <summary>
+/// The alignment of the positions of a session on the reference trajectory of its circuit: metres to add toward the east
+/// and the north, after the offset of the antenna (<see cref="LapVizSessionInfo.Antenna"/>) is removed. The samples are
+/// never changed: a reader shows the session aligned by applying it (<see cref="LapVizFile.GetPositionCorrection"/>).
+/// </summary>
+public sealed class LapVizAlignment
+{
+    /// <summary>Metres to add toward the east (the whole session, or where <see cref="Drift"/> has no point).</summary>
+    public double East { get; set; }
+
+    /// <summary>Metres to add toward the north.</summary>
+    public double North { get; set; }
+
+    /// <summary>The shift at several times when it moves during the session; empty when it does not.</summary>
+    public IList<LapVizDriftPoint> Drift { get; set; } = new List<LapVizDriftPoint>();
+
+    /// <summary>How it was found: <c>"auto"</c> (from the trajectory), <c>"manual"</c> (by a person), or another word; null: unknown.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>The reference it was found against (an identifier and version chosen by the application); null: unknown.</summary>
+    public string? Reference { get; set; }
+}
+
+/// <summary>The shift of the positions at one time of the session (<see cref="LapVizAlignment.Drift"/>).</summary>
+public sealed class LapVizDriftPoint
+{
+    /// <summary>Seconds since <see cref="LapVizSessionInfo.Start"/>.</summary>
+    public double Time { get; set; }
+
+    /// <summary>Metres to add toward the east at <see cref="Time"/>.</summary>
+    public double East { get; set; }
+
+    /// <summary>Metres to add toward the north at <see cref="Time"/>.</summary>
+    public double North { get; set; }
 }
