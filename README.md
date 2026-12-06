@@ -65,6 +65,16 @@ Open your `.xrk`, `.vbo`, `.rcz` files in the browser at **[lapviz.com](https://
   found a wrong line? [Propose it on lapviz.com](https://lapviz.com/circuitsubmit), no account needed (see
   [CONTRIBUTING.md](CONTRIBUTING.md#circuits)). Upgrading from 1.x: see [docs/MIGRATION-2.0.md](docs/MIGRATION-2.0.md).
 
+* 📍 **Sessions aligned on a reference trajectory**  
+  The GPS of a session is a few metres off, by a different amount every session, even between two identical lap
+  timers on the same day: two sessions drawn on a map, or a session and its ghost in a replay, do not sit on the same
+  line, and the sector times are wrong by up to a few tenths. `TrajectoryAligner` finds that error from the trajectory
+  alone, against a `ReferenceTrajectory` of the circuit (good laps averaged, or a line surveyed with a high precision
+  receiver), and refuses what does not follow it (another layout, too few positions). `PositionCorrection` applies it
+  without changing the recorded positions, after removing the offset of the GPS antenna on the vehicle
+  (`AntennaOffset`: a lap timer on the steering wheel, an antenna on the floor pan, left or right), which turns with
+  the vehicle and which no shift of the whole trajectory can remove.
+
 * 🌐 **Open live timing client**  
   Built-in SignalR client for [OpenLiveTiming.com](https://openlivetiming.com), serving as both a **ready-to-use client** and **reference integration** for laptimer apps or timekeeping systems. We also plan to release our own iOS & Android Laptimer (primarily used for tests) as open source, to encourage integration with existing laptimers, whether hardware-based or app-based.
 
@@ -205,6 +215,32 @@ foreach (var (key, offset) in timeline.Offsets.Where(o => o.Value != TimeSpan.Ze
     Console.WriteLine($"{key}: clock moved by {offset}");
 var json = timeline.ToRaceTimelineJson("Club day", "Senior", "Practice 1", "Genk", "genk");
 ```
+
+### Align the sessions of a circuit on a reference
+
+```csharp
+using LapViz.Telemetry.Positioning;
+
+// The typical trajectory of the circuit: good laps of one session, averaged (or ReferenceTrajectory.FromLine for a survey)
+var reference = ReferenceTrajectory.FromLaps(bestLaps);
+
+// The GPS error of another session, its antenna 0.4 m to the left of the driver
+var antenna = new AntennaOffset(forward: 0, right: -0.4);
+var result = TrajectoryAligner.Align(reference, session.Positions, antenna);
+if (result.IsAligned)
+{
+    // New positions in the frame of the reference; the recorded ones are left as they are
+    var aligned = result.Correction!.Apply(session.Positions);
+    Console.WriteLine($"{result.East:0.00} m east, {result.North:0.00} m north (residual {result.Residual:0.00} m)");
+}
+else
+{
+    Console.WriteLine($"Not aligned: {result.Status}");
+}
+```
+
+Save the correction (`East`, `North`, `Antenna`) next to the session rather than the corrected positions: it can then
+be replaced, by a manual alignment or a better reference, or removed.
 
 The format itself is described in [docs/lapviz-format.md](docs/lapviz-format.md). For a complete application (a lap timer
 and a live timing client on the command line), see [samples/LapViz.Telemetry.CLI](samples/LapViz.Telemetry.CLI).
