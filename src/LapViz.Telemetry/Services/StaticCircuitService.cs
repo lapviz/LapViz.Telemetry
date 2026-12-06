@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using LapViz.Telemetry.Abstractions;
 using LapViz.Telemetry.Domain;
@@ -9,9 +9,14 @@ using LapViz.Telemetry.Domain;
 namespace LapViz.Telemetry.Services;
 
 /// <summary>
-/// ICircuitService implementation backed by an in-memory, static list of circuits
-/// (the built-in dataset, or circuits supplied by the caller). Detection is bounding-box based.
+/// ICircuitService implementation backed by an in-memory, static list of circuits supplied by the application.
+/// Detection is bounding-box based: the first circuit whose box contains the position wins.
 /// </summary>
+/// <remarks>
+/// The library bundles no circuit and does no network access. The open LapViz circuit data is published in
+/// <see href="https://github.com/lapviz/LapViz.Circuits">LapViz.Circuits</see>; read it with <see cref="CircuitDataset"/>:
+/// <code>var service = new StaticCircuitService(CircuitDataset.LoadFile("circuits.json"));</code>
+/// </remarks>
 public class StaticCircuitService : ICircuitService
 {
     /// <summary>In-memory list of circuits (immutable after construction).</summary>
@@ -27,12 +32,15 @@ public class StaticCircuitService : ICircuitService
     private static readonly StringComparer CodeComparer = StringComparer.OrdinalIgnoreCase;
 
     /// <summary>
-    /// Creates a service with the whole built-in dataset.
+    /// No longer supported: the library does not bundle a circuit dataset any more. Supply the circuits instead,
+    /// e.g. <c>new StaticCircuitService(CircuitDataset.LoadFile(path))</c>.
     /// </summary>
+    /// <exception cref="NotSupportedException">Always.</exception>
+    [Obsolete(MigrationMessage, error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public StaticCircuitService()
     {
-        _circuits = InitializeCircuits();
-        _byCode = BuildIndex(_circuits);
+        throw new NotSupportedException(MigrationMessage);
     }
 
     /// <summary>
@@ -130,73 +138,16 @@ public class StaticCircuitService : ICircuitService
     }
 
     /// <summary>
-    /// Initializes the complete built-in circuit dataset (embedded <c>Resources/circuits.json</c>).
-    /// Returns new instances on every call.
+    /// No longer supported: the library does not bundle a circuit dataset any more.
     /// </summary>
+    /// <exception cref="NotSupportedException">Always.</exception>
+    [Obsolete(MigrationMessage, error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public IList<CircuitConfiguration> InitializeCircuits()
-    {
-        // Generated from lapviz.com by tools/update_circuits.py
-        using (var stream = typeof(StaticCircuitService).Assembly.GetManifestResourceStream(CircuitsResource))
-        {
-            if (stream == null)
-                throw new InvalidOperationException($"Embedded resource '{CircuitsResource}' not found.");
+        => throw new NotSupportedException(MigrationMessage);
 
-            using (var document = JsonDocument.Parse(stream))
-            {
-                var tracks = new List<CircuitConfiguration>();
-                foreach (var element in document.RootElement.EnumerateArray())
-                    tracks.Add(ReadCircuit(element));
-                return tracks;
-            }
-        }
-    }
-
-    private const string CircuitsResource = "LapViz.Telemetry.Resources.circuits.json";
-
-    /// <summary>
-    /// Reads one circuit of the compact embedded format: optional fields are omitted when they hold
-    /// their default value, coordinates are <c>[lat, lon]</c> and segments <c>[number, start, end]</c>.
-    /// </summary>
-    private static CircuitConfiguration ReadCircuit(JsonElement e)
-    {
-        var circuit = new CircuitConfiguration
-        {
-            Id = OptString(e, "id"),
-            Name = OptString(e, "name"),
-            Location = OptString(e, "location"),
-            Code = OptString(e, "code"),
-            CountryCode = OptString(e, "country"),
-            Type = e.TryGetProperty("type", out var type)
-                ? (CircuitType)Enum.Parse(typeof(CircuitType), type.GetString() ?? nameof(CircuitType.Closed), ignoreCase: false)
-                : CircuitType.Closed,
-            UseDirection = e.TryGetProperty("useDirection", out var useDirection) && useDirection.GetBoolean(),
-            SectorTimeout = e.TryGetProperty("sectorTimeout", out var sectorTimeout) ? sectorTimeout.GetInt32() : 0,
-            Zoom = e.TryGetProperty("zoom", out var zoom) ? zoom.GetInt32() : 0,
-            WeatherForecastCode = OptString(e, "weather"),
-            Test = e.TryGetProperty("test", out var test) && test.GetBoolean(),
-            Updated = e.TryGetProperty("updated", out var updated) ? updated.GetDateTimeOffset() : default,
-            Center = e.TryGetProperty("center", out var center) ? ReadPoint(center) : null,
-            BoundingBox = e.TryGetProperty("box", out var box) ? ReadLine(box[0], box[1]) : null
-        };
-
-        foreach (var segment in e.GetProperty("segments").EnumerateArray())
-        {
-            circuit.Segments.Add(new CircuitSegment
-            {
-                Number = segment[0].GetInt32(),
-                Boundary = ReadLine(segment[1], segment[2])
-            });
-        }
-
-        return circuit;
-    }
-
-    private static string OptString(JsonElement e, string name)
-        => e.TryGetProperty(name, out var value) ? value.GetString() : null;
-
-    private static GeoCoordinates ReadPoint(JsonElement point)
-        => new GeoCoordinates(point[0].GetDouble(), point[1].GetDouble());
-
-    private static CircuitGeoLine ReadLine(JsonElement start, JsonElement end)
-        => new CircuitGeoLine(ReadPoint(start), ReadPoint(end));
+    private const string MigrationMessage =
+        "LapViz.Telemetry 2.0 no longer bundles a circuit dataset. Download data/circuits.json from "
+        + "https://github.com/lapviz/LapViz.Circuits, then use new StaticCircuitService(CircuitDataset.LoadFile(path)). "
+        + "See docs/MIGRATION-2.0.md.";
 }

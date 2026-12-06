@@ -47,4 +47,11 @@
     </Content>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The few circuits of the open LapViz circuit data the tests need (lines copied verbatim, same order) -->
+    <Content Include="TestData/**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

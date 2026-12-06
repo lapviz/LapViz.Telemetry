@@ -654,7 +654,7 @@ public class LapTimerServiceTests
             var config = new LapTimerConfig(); // defaults are fine
             var logger = new NullLogger<LapTimerService>();
 
-            var circuitService = new StaticCircuitService();
+            var circuitService = TestCircuits.Service();
             var circuit = await circuitService.Detect((GeoTelemetryData)driverRace.TelemetryData.First());
             Assert.NotNull(circuit);
 

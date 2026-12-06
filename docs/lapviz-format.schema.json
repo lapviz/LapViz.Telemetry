@@ -87,6 +87,38 @@
         "sourceFile": { "type": "string" },
         "setup": { "$ref": "#/$defs/setup" },
         "notes": { "type": "string" },
+        "antenna": {
+          "type": "object",
+          "description": "Place of the GPS antenna from the seat of the driver, metres. Readers ignore it when a member is not a number or is over 10 m.",
+          "properties": {
+            "forward": { "type": "number", "minimum": -10, "maximum": 10, "default": 0 },
+            "right": { "type": "number", "minimum": -10, "maximum": 10, "default": 0 }
+          }
+        },
+        "alignment": {
+          "type": "object",
+          "required": ["east", "north"],
+          "description": "Metres to add to the positions, antenna removed, to put them on the reference trajectory of the circuit. The samples stay as recorded.",
+          "properties": {
+            "east": { "type": "number" },
+            "north": { "type": "number" },
+            "source": { "type": "string", "description": "auto, manual, or another word." },
+            "reference": { "type": "string" },
+            "drift": {
+              "type": "array",
+              "description": "The shift at several times (seconds since session.start), interpolated linearly between them.",
+              "items": {
+                "type": "object",
+                "required": ["time", "east", "north"],
+                "properties": {
+                  "time": { "type": "number" },
+                  "east": { "type": "number" },
+                  "north": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
         "properties": {
           "type": "object",
           "description": "Free metadata, string values only.",

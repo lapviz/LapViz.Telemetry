@@ -26,7 +26,7 @@ public class LapVizReadWriteTests
     {
         var csv = LoadCsvSession();
 
-        var circuit = new StaticCircuitService()
+        var circuit = TestCircuits.Service()
             .Detect((GeoTelemetryData)csv.TelemetryData.First()).GetAwaiter().GetResult();
         Assert.NotNull(circuit);
 

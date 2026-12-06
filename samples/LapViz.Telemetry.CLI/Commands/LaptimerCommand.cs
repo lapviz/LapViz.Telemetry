@@ -32,8 +32,11 @@ public sealed class LaptimerCommand : Command<LaptimerSettings>
 
     public override int Execute(CommandContext context, LaptimerSettings options)
     {
+        // The library bundles no circuit: the circuits come from the file of the open LapViz circuit data
+        var circuitService = new StaticCircuitService(CircuitDataset.LoadFile(options.CircuitsFile));
+
         _ui.Initialize();
-        ConfigureAndStartLaptimer(options);
+        ConfigureAndStartLaptimer(options, circuitService);
 
         do
         {
@@ -48,11 +51,11 @@ public sealed class LaptimerCommand : Command<LaptimerSettings>
         return 0;
     }
 
-    private async void ConfigureAndStartLaptimer(LaptimerSettings options)
+    private async void ConfigureAndStartLaptimer(LaptimerSettings options, ICircuitService circuitService)
     {
         Console.CursorVisible = false;
 
-        var circuitService = new StaticCircuitService();
+        // The simulator replays a session recorded in Genk
         var circuit = circuitService.GetByCode("genk").Result;
         _telemetry = new SimulatorGps();
 

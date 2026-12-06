@@ -152,6 +152,8 @@ members; writers SHOULD omit the members that have no value rather than write `n
 | `sourceFile` | string | no | Name of the file the session was converted from. |
 | `setup` | object | no | Setup of the vehicle and feeling of the driver (2.1.1). |
 | `notes` | string | no | Free notes of the driver or the team: conditions, changes, feeling. Line ends allowed. |
+| `antenna` | object | no | Where the GPS antenna was on the vehicle (2.1.3). |
+| `alignment` | object | no | The shift that puts the recorded positions on the reference trajectory of the circuit (2.1.3). |
 | `properties` | object | no | Free metadata: string values only. |
 
 #### 2.1.1 Setup
@@ -194,6 +196,49 @@ position. Readers MUST ignore a line that is not two points of a latitude in [-9
 
 With its lines, a file is self-contained: another software can check the laps, or measure them again from the
 positions, without knowing the circuit. Writers SHOULD write the lines of the circuit a timing source measured with.
+
+#### 2.1.3 Antenna and alignment
+
+The GPS of a session is a few metres off, by a different amount every session, even between two identical loggers on
+the same day; and the antenna is not where the driver sits. Two sessions drawn on a map, or a session and its ghost in
+a replay, then do not sit on the same line. A file MAY carry what corrects it. **The samples always stay as recorded**:
+a reader that shows the positions corrected applies these members to them.
+
+```json
+"antenna": { "forward": 0.6, "right": -0.4 },
+"alignment": {
+  "east": -1.25, "north": 2.5, "source": "auto", "reference": "genk@3",
+  "drift": [ { "time": 45.0, "east": -1.0, "north": 2.25 }, { "time": 75.5, "east": -1.5, "north": 2.75 } ]
+}
+```
+
+`antenna`: the place of the antenna from the reference point of the vehicle (the seat of the driver), in metres. It
+turns with the vehicle: an antenna to the left is inside in a left corner and outside in a right one.
+
+| Member | Type | Description |
+|---|---|---|
+| `forward` | number | Metres in front of the reference point, negative behind it. Absent: 0. |
+| `right` | number | Metres to the right of the reference point, negative to the left. Absent: 0. |
+
+Readers MUST ignore `antenna` when a member is not a number or is more than 10 m.
+
+`alignment`: metres to add to the positions, once the antenna is removed, to put them on the reference trajectory of
+the circuit (the GPS error of the session, reversed).
+
+| Member | Type | Description |
+|---|---|---|
+| `east`, `north` | number | Metres to add toward the east and the north. Required. |
+| `drift` | array | When the error moves during the session (a phone): the shift at several times, each `{ "time", "east", "north" }`, `time` in seconds since `session.start`, in increasing order. Between two points the shift is interpolated linearly; before the first and after the last, it is theirs. Absent or empty: `east` and `north` for the whole session. |
+| `source` | string | How it was found: `"auto"` (from the trajectory), `"manual"` (by a person), or another word. |
+| `reference` | string | The reference it was found against: an identifier chosen by the application, with its version. |
+
+Readers MUST ignore `alignment` without a numeric `east` and `north`, and a point of `drift` without a numeric `time`,
+`east` and `north`.
+
+To show a position corrected: take the heading of the vehicle from the positions around it, move the position by
+`forward` metres backward along it and `right` metres to the left of it, then add the shift (`east`, `north`, or the
+shift of `drift` at its time) as metres on the local plane (one degree of latitude is 111,320 m, one degree of
+longitude 111,320 m times the cosine of the latitude).
 
 ### 2.2 Channels
 
@@ -438,6 +483,7 @@ Readers SHOULD keep reading version 1; writers MUST NOT write it.
 Compatible additions do not change the version: a reader written before them ignores the new members, as it ignores
 every unknown member, and reads the rest of the file as before.
 
+* **2026-12-06**: `session.antenna` and `session.alignment` (2.1.3).
 * **2026-11-02**: values that are not finite in CSV samples (4).
 * **2026-10-31**: version 3: groups of samples with their own time (2.3), integer types with a scale and an offset
   (3.1). Version 2 is version 3 with one group (6.1).
