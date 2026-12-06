@@ -73,7 +73,9 @@ Open your `.xrk`, `.vbo`, `.rcz` files in the browser at **[lapviz.com](https://
   receiver), and refuses what does not follow it (another layout, too few positions). `PositionCorrection` applies it
   without changing the recorded positions, after removing the offset of the GPS antenna on the vehicle
   (`AntennaOffset`: a lap timer on the steering wheel, an antenna on the floor pan, left or right), which turns with
-  the vehicle and which no shift of the whole trajectory can remove.
+  the vehicle and which no shift of the whole trajectory can remove. A GPS whose error moves during the session (a
+  phone) is followed over windows of time (`EstimateDrift`). The LapViz file carries the correction next to the samples
+  (`SetPositionCorrection`, `GetPositionCorrection`).
 
 * 🌐 **Open live timing client**  
   Built-in SignalR client for [OpenLiveTiming.com](https://openlivetiming.com), serving as both a **ready-to-use client** and **reference integration** for laptimer apps or timekeeping systems. We also plan to release our own iOS & Android Laptimer (primarily used for tests) as open source, to encourage integration with existing laptimers, whether hardware-based or app-based.
@@ -239,8 +241,16 @@ else
 }
 ```
 
-Save the correction (`East`, `North`, `Antenna`) next to the session rather than the corrected positions: it can then
-be replaced, by a manual alignment or a better reference, or removed.
+Save the correction next to the session rather than the corrected positions: it can then be replaced, by a manual
+alignment or a better reference, or removed. A LapViz file keeps it in its manifest, the samples as recorded:
+
+```csharp
+file.SetPositionCorrection(result.Correction, source: "auto", reference: "genk@3");
+var shown = file.GetPositionCorrection()?.Apply(positions) ?? positions;
+
+// A phone: follow an error that moves during the session
+var drifting = TrajectoryAligner.Align(reference, positions, options: new AlignmentOptions { EstimateDrift = true });
+```
 
 The format itself is described in [docs/lapviz-format.md](docs/lapviz-format.md). For a complete application (a lap timer
 and a live timing client on the command line), see [samples/LapViz.Telemetry.CLI](samples/LapViz.Telemetry.CLI).
