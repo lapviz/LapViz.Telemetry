@@ -74,11 +74,25 @@ public static class TrajectoryAligner
 
         var (shift, conditioned) = Refine(reference, moving, Coarse(reference, moving, options, minCos), options, minCos);
         var drift = conditioned && options.EstimateDrift ? Drift(reference, moving, shift, options, minCos) : new List<DriftPoint>();
-        var correction = new PositionCorrection(shift.X, shift.Y, antenna, drift);
+        var constant = new PositionCorrection(shift.X, shift.Y, antenna);
+        var final = Matches(reference, moving, fix => Shift(constant, fix), options.MatchRadius, minCos);
+        if (drift.Count > 0)
+        {
+            // A drift that does not lower the residual clearly only follows the line driven in each window
+            var drifting = new PositionCorrection(shift.X, shift.Y, antenna, drift);
+            var withDrift = Matches(reference, moving, fix => Shift(drifting, fix), options.MatchRadius, minCos);
+            if (withDrift.Count >= options.MinMatchedPositions && Rms(withDrift) <= Rms(final) * (1 - options.MinDriftGain))
+            {
+                final = withDrift;
+            }
+            else
+            {
+                drift = new List<DriftPoint>();
+            }
+        }
 
-        var final = Matches(reference, moving, fix => Shift(correction, fix), options.MatchRadius, minCos);
         var share = (double)final.Count / moving.Count;
-        var residual = final.Count == 0 ? 0 : Math.Sqrt(final.Average(m => m.Across * m.Across));
+        var residual = Rms(final);
         AlignmentStatus status;
         if (final.Count < options.MinMatchedPositions)
             status = AlignmentStatus.NotEnoughData;
@@ -145,7 +159,8 @@ public static class TrajectoryAligner
     /// that does not fix its shift (too few positions, nearly straight) or moves it further than
     /// <see cref="AlignmentOptions.MaxShift"/> from the whole session gives no point. Empty when the session is shorter
     /// than two windows or the points stay within <see cref="AlignmentOptions.MinDrift"/> of the whole session: a
-    /// constant shift is then simpler and as good.
+    /// constant shift is then simpler and as good. The caller also drops it when it does not lower the residual by
+    /// <see cref="AlignmentOptions.MinDriftGain"/>.
     /// </summary>
     private static List<DriftPoint> Drift(ReferenceTrajectory reference, List<Fix> moving, Planar global, AlignmentOptions options, double minCos)
     {
@@ -243,6 +258,8 @@ public static class TrajectoryAligner
 
         return best;
     }
+
+    private static double Rms(List<Matched> matches) => matches.Count == 0 ? 0 : Math.Sqrt(matches.Average(m => m.Across * m.Across));
 
     private static double Median(IEnumerable<double> values)
     {

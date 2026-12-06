@@ -1,9 +1,15 @@
 namespace LapViz.Telemetry.Positioning;
 
 /// <summary>
-/// The limits of <see cref="TrajectoryAligner"/>. The defaults suit a GPS of a lap timer or a phone on a circuit; they
-/// are provisional until measured on many sessions.
+/// The limits of <see cref="TrajectoryAligner"/>.
 /// </summary>
+/// <remarks>
+/// The defaults were measured on 121 sessions of 10 Hz kart lap timers on six circuits, each aligned on the best laps
+/// of another session of its circuit: shifts of 1.2 m (median) to 4.3 m, a residual of 0.7 to 1.3 m (the line of a
+/// kart changes from lap to lap), more than 90 % of the positions matched. The sessions refused had a residual over
+/// 1.8 m or fewer than 80 % of their positions matched: another layout, or a GPS much noisier than the others. Not yet
+/// measured on phones, cars or bikes.
+/// </remarks>
 public sealed class AlignmentOptions
 {
     /// <summary>The largest GPS error looked for, in metres. A larger shift is <see cref="AlignmentStatus.TooFar"/>.</summary>
@@ -31,10 +37,10 @@ public sealed class AlignmentOptions
     public int MinMatchedPositions { get; set; } = 30;
 
     /// <summary>A smaller share of the moving positions matched, once shifted, is <see cref="AlignmentStatus.PoorMatch"/>.</summary>
-    public double MinMatchedShare { get; set; } = 0.6;
+    public double MinMatchedShare { get; set; } = 0.8;
 
     /// <summary>A larger root mean square distance to the reference, once shifted, is <see cref="AlignmentStatus.PoorMatch"/>, in metres.</summary>
-    public double MaxResidual { get; set; } = 1.5;
+    public double MaxResidual { get; set; } = 1.75;
 
     /// <summary>
     /// Whether to look for a GPS error that moves during the session (a phone: a few metres over twenty minutes) and
@@ -51,6 +57,16 @@ public sealed class AlignmentOptions
     /// <summary>Time between the centres of two windows of the drift, in seconds.</summary>
     public double DriftStepSeconds { get; set; } = 30;
 
-    /// <summary>The drift is kept only when one of its points is at least this far from the shift of the whole session, in metres.</summary>
-    public double MinDrift { get; set; } = 0.2;
+    /// <summary>
+    /// The drift is kept only when one of its points is at least this far from the shift of the whole session, in
+    /// metres. The shift of one window varies by about half a metre with the line driven, without any drift.
+    /// </summary>
+    public double MinDrift { get; set; } = 0.5;
+
+    /// <summary>
+    /// The drift is kept only when it lowers the residual by at least this share (0 to 1): on the 10 Hz lap timers
+    /// measured, a drift found in nearly every session lowered it by 5 % or less, while a real drift of a few metres
+    /// lowered it by 20 to 45 %.
+    /// </summary>
+    public double MinDriftGain { get; set; } = 0.1;
 }
