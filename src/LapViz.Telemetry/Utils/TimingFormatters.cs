@@ -12,25 +12,26 @@ namespace LapViz.Telemetry.Utils;
 /// </summary>
 public static class TimingFormatters
 {
+    /// <summary>More than any timing value (about 3 000 years), and far from the limit of a TimeSpan.</summary>
+    private const decimal MaxSeconds = 100_000_000_000m;
+
     /// <summary>
-    /// Formats a lap or sector time for display.
+    /// Formats a lap or sector time for display, rounded to the millisecond.
     /// Examples: "48.749", "1:23.456", null → ""
     /// </summary>
     public static string FormatLapTime(TimeSpan? time)
     {
         if (!time.HasValue) return "";
 
-        var totalSeconds = time.Value.TotalSeconds;
-        if (totalSeconds < 0) return "";
+        if (time.Value < TimeSpan.Zero) return "";
 
-        if (time.Value.TotalMinutes >= 1)
-        {
-            var minutes = (int)time.Value.TotalMinutes;
-            var seconds = time.Value.TotalSeconds - (minutes * 60);
-            return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00.000}", minutes, seconds);
-        }
+        // Round to milliseconds before splitting, else 119.9996 s would give "1:60.000"
+        var totalMs = (long)Math.Round(time.Value.TotalMilliseconds, MidpointRounding.AwayFromZero);
 
-        return string.Format(CultureInfo.InvariantCulture, "{0:0.000}", totalSeconds);
+        if (totalMs < 60_000)
+            return string.Format(CultureInfo.InvariantCulture, "{0:0.000}", totalMs / 1000.0);
+
+        return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00.000}", totalMs / 60_000, (totalMs % 60_000) / 1000.0);
     }
 
     /// <summary>
@@ -104,7 +105,8 @@ public static class TimingFormatters
 
     /// <summary>
     /// Parses a timing string (e.g. "48.749", "1:23.456") into a TimeSpan.
-    /// Handles both comma and dot decimal separators.
+    /// Handles both comma and dot decimal separators. Exact to the tick: "1:01.001" is 61 001 ms, so that a time
+    /// formatted then parsed is equal to the original.
     /// </summary>
     public static TimeSpan? ParseLapTime(string timeStr)
     {
@@ -127,24 +129,24 @@ public static class TimingFormatters
         {
             if (int.TryParse(parts[0], out var hours) &&
                 int.TryParse(parts[1], out var mins) &&
-                double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out var secs))
+                TryParseSeconds(parts[2], out var secs))
             {
-                return TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(mins) + TimeSpan.FromSeconds(secs);
+                return TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(mins) + secs;
             }
         }
 
         if (parts.Length == 2)
         {
             if (int.TryParse(parts[0], out var mins) &&
-                double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out var secs))
+                TryParseSeconds(parts[1], out var secs))
             {
-                return TimeSpan.FromMinutes(mins) + TimeSpan.FromSeconds(secs);
+                return TimeSpan.FromMinutes(mins) + secs;
             }
         }
 
-        if (double.TryParse(normalized, NumberStyles.Any, CultureInfo.InvariantCulture, out var totalSecs))
+        if (TryParseSeconds(normalized, out var totalSecs))
         {
-            return TimeSpan.FromSeconds(totalSecs);
+            return totalSecs;
         }
 
         return null;
@@ -235,24 +237,24 @@ public static class TimingFormatters
         {
             if (int.TryParse(parts[0], out var hours) &&
                 int.TryParse(parts[1], out var mins) &&
-                double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out var secs))
+                TryParseSeconds(parts[2], out var secs))
             {
-                return TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(mins) + TimeSpan.FromSeconds(secs);
+                return TimeSpan.FromHours(hours) + TimeSpan.FromMinutes(mins) + secs;
             }
         }
 
         if (parts.Length == 2)
         {
             if (int.TryParse(parts[0], out var mins) &&
-                double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out var secs))
+                TryParseSeconds(parts[1], out var secs))
             {
-                return TimeSpan.FromMinutes(mins) + TimeSpan.FromSeconds(secs);
+                return TimeSpan.FromMinutes(mins) + secs;
             }
         }
 
-        if (double.TryParse(normalized, NumberStyles.Any, CultureInfo.InvariantCulture, out var totalSecs))
+        if (TryParseSeconds(normalized, out var totalSecs))
         {
-            return TimeSpan.FromSeconds(totalSecs);
+            return totalSecs;
         }
 
         return null;
@@ -266,6 +268,21 @@ public static class TimingFormatters
     {
         if (km <= 0) return "";
         return string.Format(CultureInfo.InvariantCulture, "{0:0.000} km", km);
+    }
+
+    /// <summary>
+    /// Parses seconds as a decimal number: a double cannot hold most milliseconds exactly, and
+    /// <see cref="TimeSpan.FromSeconds(double)"/> then loses a tick. False for a number no TimeSpan can hold.
+    /// </summary>
+    private static bool TryParseSeconds(string value, out TimeSpan time)
+    {
+        time = TimeSpan.Zero;
+        if (!decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var seconds) ||
+            Math.Abs(seconds) > MaxSeconds)
+            return false;
+
+        time = TimeSpan.FromTicks((long)Math.Round(seconds * TimeSpan.TicksPerSecond, MidpointRounding.AwayFromZero));
+        return true;
     }
 
     private static bool StringEqualsIgnoreCase(string a, string b)
